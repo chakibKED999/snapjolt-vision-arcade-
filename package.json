@@ -1,0 +1,10 @@
+{
+  "name": "snapjolt-local",
+  "private": true,
+  "scripts": {
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-snapjolt"
+  },
+  "devDependencies": {
+    "firebase-tools": "15.40.0"
+  }
+}

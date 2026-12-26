@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#5a3ef4">
+  <meta name="description" content="SnapJolt Lab. Three camera games, one pocket arcade.">
+  <link rel="icon" href="bolt.svg" type="image/svg+xml">
+  <title>SnapJolt Lab</title>
+  <style>
+    body { margin:0; background:#5a3ef4; display:grid; place-items:center; height:100dvh; }
+    .brand { display:flex; align-items:center; gap:8px; color:white; font:800 32px system-ui,sans-serif; letter-spacing:-1.5px; }
+  </style>
+</head>
+<body>
+  <div class="brand" id="splash"><img src="bolt.svg" alt="" width="52" height="52">SnapJolt</div>
+  <script>window.addEventListener('flutter-first-frame', () => document.getElementById('splash')?.remove());</script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

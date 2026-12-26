@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    // The Admin SDK assigns scores and validates all writes. Only finished
+    // summaries are visible to the client. Moves-in-progress stay private.
+    match /players/{uid} {
+      allow get: if owner(uid);
+      match /history/{id} {
+        allow read: if owner(uid);
+      }
+    }
+    match /standings/{uid} {
+      allow get: if request.auth != null;
+      allow list: if request.auth != null && request.query.limit <= 50;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

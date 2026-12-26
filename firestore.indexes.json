@@ -1,0 +1,6 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "runs", "fieldPath": "purgeAt", "ttl": true, "indexes": [] }
+  ]
+}

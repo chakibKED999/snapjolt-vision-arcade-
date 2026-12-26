@@ -1,0 +1,8 @@
+fastapi==0.168.5
+uvicorn==0.58.0
+firebase-admin==7.8.0
+google-cloud-firestore==2.34.3
+mediapipe==0.10.35
+numpy==2.5.5
+Pillow==13.0.0
+pydantic==2.14.4
