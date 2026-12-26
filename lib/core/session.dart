@@ -20,6 +20,8 @@ class Session extends ChangeNotifier {
   bool _disposed = false;
   int _generation = 0;
   int homeIndex = 0;
+  // Ask once for each signed-in session, before creating or resuming a game.
+  bool cameraConsent = false;
 
   void _changed() {
     if (!_disposed) notifyListeners();
@@ -106,6 +108,7 @@ class Session extends ChangeNotifier {
     player = null;
     games = null;
     homeIndex = 0;
+    cameraConsent = false;
     stage = Stage.signedOut;
     _changed();
   }

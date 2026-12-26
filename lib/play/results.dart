@@ -8,6 +8,7 @@ import '../core/session.dart';
 import '../ui/design.dart';
 import '../ui/words.dart';
 import 'challenge.dart';
+import 'score_card.dart';
 
 class TurnCard extends StatelessWidget {
   const TurnCard(
@@ -537,12 +538,27 @@ class Results extends StatelessWidget {
                 ),
               ],
               gap24,
-              ActionButton(
-                c.t('Play again', 'Rejouer'),
-                key: const Key('results.again'),
-                icon: Icons.replay_rounded,
-                busy: busy,
-                onPressed: replay,
+              Row(
+                children: [
+                  Expanded(
+                    child: ActionButton(
+                      c.t('Play again', 'Rejouer'),
+                      key: const Key('results.again'),
+                      icon: Icons.replay_rounded,
+                      busy: busy,
+                      onPressed: replay,
+                    ),
+                  ),
+                  gap12,
+                  RoundButton(
+                    Icons.ios_share_rounded,
+                    key: const Key('results.share'),
+                    label: c.t('Share score', 'Partager le score'),
+                    color: InkTone.lavender,
+                    ink: InkTone.grape,
+                    tap: busy ? null : () => previewScore(c, r),
+                  ),
+                ],
               ),
               gap6,
               TextButton(

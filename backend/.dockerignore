@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!requirements.txt
+!arcade/
+!arcade/*.py
+!arcade/static/
+!arcade/static/action.js
+!arcade/static/style.css
+!models/
+!models/efficientdet_lite2.tflite
+!models/gesture_recognizer.task

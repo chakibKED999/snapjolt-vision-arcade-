@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'core/browser_stub.dart'
+    if (dart.library.js_interop) 'core/browser.dart';
 import 'core/network.dart';
 import 'core/preferences.dart';
 import 'core/session.dart';
@@ -119,15 +121,25 @@ class SnapJolt extends StatefulWidget {
 
 class _SnapJoltState extends State<SnapJolt> with WidgetsBindingObserver {
   final _theme = joltTheme();
+  void _syncBrowser() {
+    syncBrowser(
+      french: widget.session.prefs.french,
+      lab: widget.session.api.local,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.session.prefs.addListener(_syncBrowser);
+    _syncBrowser();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.session.prefs.removeListener(_syncBrowser);
     super.dispose();
   }
 
@@ -153,20 +165,30 @@ class _SnapJoltState extends State<SnapJolt> with WidgetsBindingObserver {
           builder: (context, child) {
             final info = MediaQuery.of(context);
             final width = info.size.width.clamp(0.0, 600.0);
+            // The Firebase JS emulator owns a fixed DOM notice. Keep navigation,
+            // buttons and dialogs inside the remaining viewport.
+            final footer = kIsWeb && s.api.local ? 36.0 : 0.0;
             final content = MediaQuery(
               data: info.copyWith(
-                size: Size(width, info.size.height),
+                size: Size(
+                  width,
+                  (info.size.height - footer).clamp(0.0, double.infinity),
+                ),
                 disableAnimations:
                     s.prefs.reduceMotion || info.disableAnimations,
               ),
               child: child!,
             );
-            if (width == info.size.width) return content;
-            return ColoredBox(
-              color: const Color(0xFFE6E3F3),
-              child: Center(
-                child: SizedBox(width: width, child: content),
-              ),
+            return Padding(
+              padding: EdgeInsets.only(bottom: footer),
+              child: width == info.size.width
+                  ? content
+                  : ColoredBox(
+                      color: const Color(0xFFE6E3F3),
+                      child: Center(
+                        child: SizedBox(width: width, child: content),
+                      ),
+                    ),
             );
           },
           home: const Entry(),

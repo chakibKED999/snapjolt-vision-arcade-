@@ -24,11 +24,14 @@ class CloudArcade implements ArcadeService {
   static const _origin = _lab
       ? 'http://127.0.0.1:18140'
       : String.fromEnvironment('API_ORIGIN');
+  static Uri privacy({required bool french}) =>
+      Uri.parse('$_origin/privacy?lang=${french ? 'fr' : 'en'}');
 
   static Future<CloudArcade> connect() async {
     const options = _lab
         ? FirebaseOptions(
-            apiKey: 'demo-snapjolt-emulator-only',
+            // Non-secret emulator placeholder in the Android SDK's key format.
+            apiKey: 'A00000000000000000000000000000000000000',
             appId: kIsWeb
                 ? '1:101010101010:web:abcd1234abcd1234'
                 : '1:101010101010:android:abcd1234abcd1234',
@@ -44,7 +47,10 @@ class CloudArcade implements ArcadeService {
           );
     if (!_lab &&
         (Uri.tryParse(_origin)?.scheme != 'https' ||
+            Uri.parse(_origin).host.isEmpty ||
+            Uri.parse(_origin).userInfo.isNotEmpty ||
             options.appId.isEmpty ||
+            options.messagingSenderId.isEmpty ||
             options.projectId.startsWith('demo-') ||
             options.apiKey.isEmpty ||
             options.projectId.isEmpty)) {

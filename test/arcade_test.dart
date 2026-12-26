@@ -218,8 +218,93 @@ void main() {
     },
   );
 
+  testWidgets(
+    'A declined disclosure starts no game and logout clears consent',
+    (t) async {
+      sizeAt(t);
+      final api = LabService();
+      final s = await example(service: api);
+      await t.pumpWidget(renderApp(s, const GameIntro(Game.echo)));
+      await t.pumpAndSettle();
+      await tap(t, key('intro.play'));
+      await tap(t, find.text('Not now'));
+      expect(api.current, isNull);
+      expect(s.cameraConsent, isFalse);
+      await tap(t, key('intro.play'));
+      await tap(t, key('intro.agree'));
+      expect(s.cameraConsent, isTrue);
+      expect(key('echo.watch'), findsOneWidget);
+      await t.pumpWidget(const SizedBox.shrink());
+      await s.exit();
+      expect(s.cameraConsent, isFalse);
+      s.dispose();
+    },
+  );
+
+  testWidgets(
+    'Pause releases the camera and prevents a hidden Echo countdown',
+    (t) async {
+      sizeAt(t);
+      final s = await example();
+      final lens = TestLens();
+      await t.pumpWidget(
+        renderApp(s, PlayPage(initial: Run(gameJson(Game.echo)), lens: lens)),
+      );
+      await t.pumpAndSettle();
+      await tap(t, key('echo.watch'));
+      await tap(t, find.byTooltip('Leave game'));
+      await t.pump(const Duration(seconds: 4));
+      expect(lens.requested, isFalse);
+      await tap(t, find.text('Keep playing'));
+      expect(key('echo.watch'), findsOneWidget);
+      await tap(t, key('echo.watch'));
+      await t.pump(const Duration(milliseconds: 2600));
+      await t.pumpAndSettle();
+      expect(lens.status, CameraStatus.live);
+      await tap(t, find.byTooltip('Leave game'));
+      expect(lens.status, CameraStatus.stopped);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      expect(lens.status, CameraStatus.stopped);
+      await tap(t, find.text('Keep playing'));
+      expect(lens.status, CameraStatus.live);
+      expect(lens.shots, 0);
+      await t.pumpWidget(const SizedBox.shrink());
+      s.dispose();
+    },
+  );
+
+  testWidgets('Canceling deletion preserves the account and clears the field', (
+    t,
+  ) async {
+    sizeAt(t);
+    final s = await example();
+    await t.pumpWidget(renderApp(s, null));
+    await t.pumpAndSettle();
+    await tap(t, key('tab.3'));
+    await tap(t, find.byTooltip('Settings'));
+    await tap(t, find.text('Delete account'));
+    await t.enterText(key('erase.password'), 'discard-me');
+    await tap(t, find.text('Cancel'));
+    expect(s.stage, Stage.ready);
+    await tap(t, find.text('Delete account'));
+    expect(
+      t.widget<TextField>(key('erase.password')).controller!.text,
+      isEmpty,
+    );
+    await t.enterText(key('erase.password'), 'confirm-test');
+    await tap(t, key('erase.confirm'));
+    expect(s.stage, Stage.signedOut);
+    expect(key('auth.email'), findsOneWidget);
+    await t.pumpWidget(const SizedBox.shrink());
+    s.dispose();
+  });
+
   for (final testCase in [
     (const Size(320, 568), 1.0, true),
+    (const Size(320, 568), 1.7, true),
+    (const Size(430, 932), 2.0, false),
     (const Size(375, 720), 1.45, true),
     (const Size(600, 900), 1.2, false),
   ]) {

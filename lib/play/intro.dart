@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/domain.dart';
 import '../core/session.dart';
+import '../ui/auth.dart' show openPrivacy;
 import '../ui/design.dart';
 import '../ui/words.dart';
 import 'play_page.dart';
@@ -85,6 +86,61 @@ class _GameIntroState extends State<GameIntro> {
   Future<void> play() async {
     if (busy) return;
     final s = context.read;
+    if (!s.cameraConsent) {
+      final c = context;
+      final consent = await sheet<bool>(
+        c,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: Glyph('camera', size: 46),
+            ),
+            gap12,
+            Text(
+              c.t('Before your first snap', 'Avant ta première photo'),
+              style: headline(26),
+            ),
+            gap12,
+            Text(
+              c.t(
+                'Each time you press the shutter, SnapJolt sends one photo to its server to check your move. No video is sent. Photos are processed in memory and are not saved. Keep faces and private details out of frame.',
+                'Chaque fois que tu appuies sur le déclencheur, SnapJolt envoie une photo au serveur pour vérifier ton coup. Aucune vidéo n’est transmise. Les photos sont analysées en mémoire puis supprimées. Évite les visages et les données privées.',
+              ),
+              style: body(14, height: 1.45),
+            ),
+            gap12,
+            Text(
+              c.t(
+                'MediaPipe may share technical usage and performance metrics with Google. These exclude your photos.',
+                'MediaPipe peut transmettre à Google des mesures techniques d’utilisation et de performance, sans tes photos.',
+              ),
+              style: body(14, height: 1.45, color: InkTone.slate),
+            ),
+            TextButton(
+              onPressed: () => openPrivacy(c),
+              child: Text(
+                c.t('Privacy policy', 'Politique de confidentialité'),
+              ),
+            ),
+            gap8,
+            ActionButton(
+              c.t('Agree and play', 'Accepter et jouer'),
+              key: const Key('intro.agree'),
+              icon: Icons.check_rounded,
+              onPressed: () => Navigator.pop(c, true),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: Text(c.t('Not now', 'Plus tard')),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || consent != true) return;
+      s.cameraConsent = true;
+    }
     setState(() {
       busy = true;
       problem = null;

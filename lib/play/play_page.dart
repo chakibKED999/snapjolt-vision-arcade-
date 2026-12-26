@@ -28,7 +28,8 @@ class _PlayPageState extends State<PlayPage> with WidgetsBindingObserver {
   late _Scene scene;
   RoundResult? result;
   String? target, photo, turnId;
-  bool busy = false, background = false, leaving = false;
+  bool busy = false, background = false, leaving = false, pausing = false;
+  int watchVersion = 0;
   int count = 0, token = 0;
   Object? problem;
   VoidCallback? retry;
@@ -60,7 +61,11 @@ class _PlayPageState extends State<PlayPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (background && scene == _Scene.camera && !busy) {
+      if (background &&
+          scene == _Scene.camera &&
+          !busy &&
+          !pausing &&
+          !leaving) {
         unawaited(lens.start());
       }
       background = false;
@@ -77,6 +82,7 @@ class _PlayPageState extends State<PlayPage> with WidgetsBindingObserver {
   }
 
   void camera([String? tile]) {
+    if (pausing || leaving) return;
     setState(() {
       scene = _Scene.camera;
       target = tile;
@@ -302,7 +308,7 @@ class _PlayPageState extends State<PlayPage> with WidgetsBindingObserver {
           Game.bingo => _Scene.board,
         };
       });
-      if (scene == _Scene.camera) unawaited(lens.start());
+      if (scene == _Scene.camera && !background) unawaited(lens.start());
     } catch (e) {
       if (!mounted) return;
       setState(() => busy = false);
@@ -317,7 +323,7 @@ class _PlayPageState extends State<PlayPage> with WidgetsBindingObserver {
   }
 
   Future<void> exit() async {
-    if (busy || leaving) return;
+    if (busy || leaving || pausing) return;
     if (scene == _Scene.results || scene == _Scene.issue) {
       close();
       return;
@@ -328,6 +334,16 @@ class _PlayPageState extends State<PlayPage> with WidgetsBindingObserver {
       await save();
       return;
     }
+    final reopen =
+        scene == _Scene.camera &&
+        (lens.status == CameraStatus.live ||
+            lens.status == CameraStatus.starting);
+    setState(() {
+      pausing = true;
+      // Cancel a running sequence so that it cannot open a camera under a sheet.
+      watchVersion++;
+    });
+    if (reopen) unawaited(lens.stop());
     final c = context;
     final response = await sheet<String>(
       c,
@@ -366,8 +382,14 @@ class _PlayPageState extends State<PlayPage> with WidgetsBindingObserver {
       ),
     );
     if (!mounted) return;
-    if (response == 'later') close();
-    if (response == 'end') await save();
+    pausing = false;
+    if (response == 'later') {
+      close();
+    } else if (response == 'end') {
+      await save();
+    } else if (reopen && !background) {
+      unawaited(lens.start());
+    }
   }
 
   @override
@@ -379,7 +401,12 @@ class _PlayPageState extends State<PlayPage> with WidgetsBindingObserver {
     child: Scaffold(
       body: switch (scene) {
         _Scene.board => BingoGrid(run, onTile: camera, exit: exit),
-        _Scene.watch => EchoDemo(run, done: camera, exit: exit),
+        _Scene.watch => EchoDemo(
+          run,
+          key: ValueKey(watchVersion),
+          done: camera,
+          exit: exit,
+        ),
         _Scene.camera => Finder(
           lens: lens,
           run: run,

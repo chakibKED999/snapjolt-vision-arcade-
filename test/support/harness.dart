@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,7 +44,7 @@ void sizeAt(
   });
 }
 
-Widget renderApp(Session s, Widget? content, {Key? key}) {
+Widget renderApp(Session s, Widget? content, {Key? key, bool pushed = false}) {
   return RepaintBoundary(
     key: key,
     child: content == null
@@ -55,7 +54,9 @@ Widget renderApp(Session s, Widget? content, {Key? key}) {
             child: MaterialApp(
               theme: joltTheme(),
               debugShowCheckedModeBanner: false,
-              home: content,
+              home: pushed ? const Scaffold() : content,
+              initialRoute: pushed ? '/preview' : null,
+              routes: {if (pushed) '/preview': (_) => content},
             ),
           ),
   );

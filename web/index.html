@@ -8,9 +8,21 @@
   <meta name="description" content="SnapJolt Lab. Three camera games, one pocket arcade.">
   <link rel="icon" href="bolt.svg" type="image/svg+xml">
   <title>SnapJolt Lab</title>
+  <!-- Resolve FlutterFire's exact modular SDK imports on this host. Keep in
+       sync with firebase_core_web when updating the locked Flutter packages. -->
+  <script type="importmap">
+    {"imports":{"https://www.gstatic.com/firebasejs/13.3.0/":"./firebasejs/13.3.0/"}}
+  </script>
   <style>
     body { margin:0; background:#5a3ef4; display:grid; place-items:center; height:100dvh; }
     .brand { display:flex; align-items:center; gap:8px; color:white; font:800 32px system-ui,sans-serif; letter-spacing:-1.5px; }
+    /* Paired with the Lab-only 36px inset in the Flutter app. */
+    .firebase-emulator-warning {
+      box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+      height: 36px; padding: 0 8px; font: 650 11.5px/14px system-ui,sans-serif;
+      color: #4931cc !important; background: #ece8ff !important;
+      border: 0 !important; border-top: 1px solid #dbd5fb !important; pointer-events: none;
+    }
   </style>
 </head>
 <body>

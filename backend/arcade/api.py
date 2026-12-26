@@ -1,28 +1,29 @@
 """FastAPI entry point. Never accept a user ID, prediction or score from Flutter."""
+
 from __future__ import annotations
 
 import os
-import time
 import threading
+import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import FastAPI, Request, Depends, Header
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
 import firebase_admin
-from firebase_admin import auth, firestore, exceptions
+from fastapi import Depends, FastAPI, Header, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from firebase_admin import auth, exceptions, firestore
 from google.api_core.exceptions import GoogleAPICallError
 from google.auth.credentials import AnonymousCredentials
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .games import Problem, catalogue, State
+from . import policy
+from .games import Problem, State, catalogue
 from .repository import Arcade, utcnow
 from .vision import Vision
-from . import policy
 
 
 class Payload(BaseModel):
@@ -60,6 +61,7 @@ class Photo(Turn):
 
 class Throttle:
     """Per-worker burst protection, in addition to deployment-level limits."""
+
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.calls: dict[str, deque[float]] = defaultdict(deque)
@@ -68,8 +70,9 @@ class Throttle:
         with self.lock:
             now = time.monotonic()
             if len(self.calls) > 4000:
-                self.calls = defaultdict(deque, {k: v for k, v in self.calls.items()
-                                                 if v and v[-1] > now - 60})
+                self.calls = defaultdict(
+                    deque, {k: v for k, v in self.calls.items() if v and v[-1] > now - 60}
+                )
             window = self.calls[key]
             while window and window[0] <= now - 60:
                 window.popleft()
@@ -84,12 +87,14 @@ def configure_firebase():
     local = os.getenv("SNAPJOLT_LOCAL") == "1"
     if local:
         if project != "demo-snapjolt" or any(
-                not os.getenv(key, "").startswith("127.0.0.1:") for key in emulated):
+            not os.getenv(key, "").startswith("127.0.0.1:") for key in emulated
+        ):
             raise RuntimeError("Local mode needs the SnapJolt loopback emulators.")
     elif project.startswith("demo-") or any(os.getenv(k) for k in emulated):
         raise RuntimeError("Production refuses emulator connections.")
-    return firebase_admin.initialize_app(AnonymousCredentials() if local else None,
-                                         {"projectId": project, "httpTimeout": 10})
+    return firebase_admin.initialize_app(
+        AnonymousCredentials() if local else None, {"projectId": project, "httpTimeout": 10}
+    )
 
 
 @asynccontextmanager
@@ -107,13 +112,22 @@ async def lifespan(app: FastAPI):
         firebase_admin.delete_app(fb)
 
 
-app = FastAPI(title="SnapJolt", version="1.0.0", lifespan=lifespan, docs_url=None,
-              redoc_url=None, openapi_url=None)
+app = FastAPI(
+    title="SnapJolt",
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 app.include_router(policy.router)
 if os.getenv("SNAPJOLT_LOCAL") == "1":
-    app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
-                       allow_methods=["GET", "PUT", "POST", "DELETE"],
-                       allow_headers=["Authorization", "Content-Type"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
+        allow_methods=["GET", "PUT", "POST", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
 
 @app.middleware("http")
@@ -122,12 +136,19 @@ async def envelope(request: Request, call_next):
         size = request.headers.get("content-length", "")
         if not size.isdecimal() or len(size) > 8 or int(size) > 1_550_000:
             return JSONResponse({"error": "image_size"}, status_code=413)
-        if int(size) and request.headers.get("content-type","").split(";")[0] != "application/json":
+        if (
+            int(size)
+            and request.headers.get("content-type", "").split(";")[0] != "application/json"
+        ):
             return JSONResponse({"error": "invalid_request"}, status_code=415)
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "no-referrer"
+    # Web-restricted Firebase keys can require the site's HTTPS origin.
+    # Only the deletion page calls Firebase directly. Never forward a path.
+    response.headers["Referrer-Policy"] = (
+        "strict-origin" if request.url.path == "/account/delete" else "no-referrer"
+    )
     return response
 
 
@@ -173,7 +194,13 @@ Account = Annotated[Arcade, Depends(store)]
 
 @app.get("/health")
 def health():
-    return {"ready": True, "service": "snapjolt", "version": 1}
+    return {
+        "ready": True,
+        "service": "snapjolt",
+        "version": 1,
+        "project": os.environ["SNAPJOLT_PROJECT"],
+        "local": os.getenv("SNAPJOLT_LOCAL") == "1",
+    }
 
 
 @app.put("/v1/me")
@@ -219,8 +246,9 @@ def get_run(run: UUID, account: Account):
 @app.post("/v1/runs/{run}/classify")
 def predict(run: UUID, data: Photo, account: Account, request: Request):
     request.app.state.throttle.check("vision:" + account.player.id, 35)
-    return account.classify(str(run), str(data.id), data.version, data.target,
-                            data.jpeg, request.app.state.model)
+    return account.classify(
+        str(run), str(data.id), data.version, data.target, data.jpeg, request.app.state.model
+    )
 
 
 @app.post("/v1/runs/{run}/validate")

@@ -67,7 +67,7 @@ class LabService implements ArcadeService {
   String? resetEmail;
 
   @override
-  bool get local => true;
+  bool get local => !const bool.fromEnvironment('STORE');
   @override
   String? get email => authenticated ? 'lina@example.test' : null;
   @override
@@ -184,8 +184,9 @@ class LabService implements ArcadeService {
       };
       json['turn'] = run.turn + 1;
       json['over'] = run.attempts == 1;
-      if (target != null)
+      if (target != null) {
         json['marked'] = [...run.marked, run.board.indexOf(target)];
+      }
       if (loseValidation) {
         loseValidation = false;
         throw const ArcadeError('offline');
@@ -226,6 +227,8 @@ class LabService implements ArcadeService {
               'game': 'bingo',
               'hits': 3,
               'score': 270,
+              'base': 270,
+              'finished': '2026-12-26T17:15:00Z',
               'bonus': 0,
               'room': 'desk',
             }),
@@ -234,6 +237,8 @@ class LabService implements ArcadeService {
               'game': 'echo',
               'hits': 9,
               'score': 405,
+              'base': 405,
+              'finished': '2026-12-26T15:38:00Z',
               'bonus': 0,
               'attempts': 10,
             }),

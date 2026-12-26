@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -8,10 +9,20 @@ plugins {
 val keyProps = Properties()
 val keys = rootProject.file("key.properties")
 if (keys.exists()) keys.inputStream().use { keyProps.load(it) }
-val isLab = providers.environmentVariable("SNAPJOLT_LAB").orNull == "1"
+// Derive both app identity and signing from the same configuration as Dart.
+val dartValues = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(",").filter { it.isNotEmpty() }
+    .map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+    .associate { it.substringBefore("=") to it.substringAfter("=", "") }
+val isLab = dartValues["SNAPJOLT_LAB"] == "true"
 val releaseRequested = gradle.startParameter.taskNames.any { it.contains("release", true) }
-if (!isLab && releaseRequested && !keys.exists()) {
-    throw GradleException("Set up android/key.properties with an upload key. See docs/RELEASE.md.")
+if (!isLab && releaseRequested) {
+    val needed = listOf("FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID")
+    if (!keys.exists() || needed.any { dartValues[it].isNullOrBlank() } ||
+        !dartValues["API_ORIGIN"].orEmpty().startsWith("https://") ||
+        dartValues["FIREBASE_PROJECT_ID"].orEmpty().startsWith("demo-")) {
+        throw GradleException("Store builds need the upload key, Firebase and HTTPS. See docs/RELEASE.md or build with --dart-define=SNAPJOLT_LAB=true for local testing.")
+    }
 }
 
 android {
@@ -50,6 +61,12 @@ android {
             applicationIdSuffix = ".lab"
             manifestPlaceholders["appLabel"] = "SnapJolt Lab"
             manifestPlaceholders["allowLocalTraffic"] = "true"
+        }
+        maybeCreate("profile").apply {
+            applicationIdSuffix = ".lab"
+            manifestPlaceholders["appLabel"] = "SnapJolt Lab"
+            manifestPlaceholders["allowLocalTraffic"] = "true"
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             if (isLab) {

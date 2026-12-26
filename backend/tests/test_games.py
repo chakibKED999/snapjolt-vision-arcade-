@@ -2,12 +2,11 @@ import random
 from datetime import date, timedelta
 
 import pytest
-
 from arcade import games
 
 
 def frame(label, target=None):
-    return {"label": label, "target": target, "confidence": .8}
+    return {"label": label, "target": target, "confidence": 0.8}
 
 
 def test_secret_throws_and_scoring():
@@ -54,7 +53,7 @@ def test_echo_three_misses_end_game():
     run = games.begin("echo")
     for i in range(3):
         games.play(run, frame("down"))
-        assert run["hearts"] == 2-i
+        assert run["hearts"] == 2 - i
     assert run["over"] and run["score"] == 0 and not run["cleared"]
 
 
@@ -73,8 +72,17 @@ def test_bingo_lines_and_duplicate_protection(room, line):
 
 
 def test_daily_once_streak_and_records():
-    player = {"lastDaily": None, "best": {}, "points": 0, "played": 0, "clears": 0,
-              "wins": {}, "lastDay": None, "streak": 0, "badges": []}
+    player = {
+        "lastDaily": None,
+        "best": {},
+        "points": 0,
+        "played": 0,
+        "clears": 0,
+        "wins": {},
+        "lastDay": None,
+        "streak": 0,
+        "badges": [],
+    }
     today = date(2026, 12, 26)
     for d in range(3):
         stamp = today + timedelta(days=d)
@@ -86,5 +94,6 @@ def test_daily_once_streak_and_records():
         assert first["newBest"] and not second["newBest"]
         assert not set(first["earned"]).intersection(second["earned"])
         assert player["streak"] == d + 1
-    assert sorted(player["badges"]) == sorted(["debut","daily","duelist","mastermind",
-                                               "scout","club","triple","streak"])
+    assert sorted(player["badges"]) == sorted(
+        ["debut", "daily", "duelist", "mastermind", "scout", "club", "triple", "streak"]
+    )

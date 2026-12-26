@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/domain.dart';
+import '../core/network.dart';
 import '../core/session.dart';
 import 'design.dart';
 import 'words.dart';
@@ -479,6 +481,18 @@ class NameFields extends StatelessWidget {
   }
 }
 
+Future<void> openPrivacy(BuildContext c) async {
+  final link = CloudArcade.privacy(french: c.fr);
+  try {
+    if (await launchUrl(link, mode: LaunchMode.externalApplication)) return;
+  } catch (_) {
+    // Keep the link available on devices with no default browser.
+  }
+  if (c.mounted) {
+    await sheet<void>(c, SelectableText(link.toString(), style: body(16)));
+  }
+}
+
 void privacySheet(BuildContext c) {
   sheet<void>(
     c,
@@ -503,6 +517,13 @@ void privacySheet(BuildContext c) {
             ),
           ),
           (
+            c.t('Technical data', 'Données techniques'),
+            c.t(
+              'MediaPipe may send usage and performance metrics to Google from our server. These metrics do not contain your photos.',
+              'MediaPipe peut transmettre à Google des mesures d’utilisation et de performance du serveur. Elles ne contiennent pas tes photos.',
+            ),
+          ),
+          (
             c.t('You decide', 'À toi de choisir'),
             c.t(
               'Reminders are optional. Delete your account and your game data from Profile → Settings. SnapJolt contains no ads.',
@@ -518,6 +539,14 @@ void privacySheet(BuildContext c) {
           ),
           gap20,
         ],
+        TextButton.icon(
+          onPressed: () => openPrivacy(c),
+          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          label: Text(
+            c.t('Full privacy policy', 'Politique de confidentialité'),
+          ),
+        ),
+        gap8,
         ActionButton(
           c.t('Got it', 'Compris'),
           icon: Icons.check_rounded,
@@ -608,71 +637,92 @@ class ConnectionError extends StatelessWidget {
   }
 }
 
-Future<void> confirmDeletion(BuildContext c) async {
+Future<void> confirmDeletion(BuildContext c) =>
+    sheet<void>(c, const _EraseAccount(), dismissible: false);
+
+class _EraseAccount extends StatefulWidget {
+  const _EraseAccount();
+
+  @override
+  State<_EraseAccount> createState() => _EraseAccountState();
+}
+
+class _EraseAccountState extends State<_EraseAccount> {
   final pass = TextEditingController();
-  final session = c.read;
   bool busy = false;
   Object? failure;
-  await sheet<void>(
-    c,
-    StatefulBuilder(
-      builder: (ctx, setState) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            ctx.t('Delete account?', 'Supprimer le compte ?'),
-            style: headline(26),
+
+  @override
+  void dispose() {
+    pass.dispose();
+    super.dispose();
+  }
+
+  Future<void> erase() async {
+    if (busy || pass.text.isEmpty) return;
+    final session = context.read;
+    setState(() {
+      busy = true;
+      failure = null;
+    });
+    try {
+      await session.exit(deleteWithPassword: pass.text);
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        failure = e;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext c) => PopScope(
+    canPop: !busy,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          c.t('Delete account?', 'Supprimer le compte ?'),
+          style: headline(26),
+        ),
+        gap12,
+        Text(
+          c.t(
+            'Your account, score, badges and game history will be permanently deleted. Enter your password to confirm.',
+            'Ton compte, tes points, tes badges et ton historique seront supprimés définitivement. Saisis ton mot de passe pour confirmer.',
           ),
-          gap12,
-          Text(
-            ctx.t(
-              'Your account, score, badges and game history will be permanently deleted. Enter your password to confirm.',
-              'Ton compte, tes points, tes badges et ton historique seront supprimés définitivement. Saisis ton mot de passe pour confirmer.',
-            ),
-            style: body(14),
+          style: body(14),
+        ),
+        gap16,
+        TextField(
+          key: const Key('erase.password'),
+          controller: pass,
+          obscureText: true,
+          enableSuggestions: false,
+          autocorrect: false,
+          enabled: !busy,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: c.t('Current password', 'Mot de passe actuel'),
           ),
-          gap16,
-          TextField(
-            controller: pass,
-            obscureText: true,
-            enabled: !busy,
-            decoration: InputDecoration(
-              labelText: ctx.t('Current password', 'Mot de passe actuel'),
-            ),
-          ),
-          gap12,
-          if (failure != null) ...[
-            Notice(ctx.failure(failure), bad: true),
-            gap12,
-          ],
-          ActionButton(
-            ctx.t('Delete permanently', 'Supprimer définitivement'),
-            busy: busy,
-            icon: Icons.delete_forever_outlined,
-            color: InkTone.bad,
-            onPressed: () async {
-              if (pass.text.isEmpty) return;
-              setState(() => busy = true);
-              try {
-                await session.exit(deleteWithPassword: pass.text);
-                if (ctx.mounted) Navigator.of(ctx).popUntil((r) => r.isFirst);
-              } catch (e) {
-                if (ctx.mounted) {
-                  setState(() {
-                    busy = false;
-                    failure = e;
-                  });
-                }
-              }
-            },
-          ),
-          TextButton(
-            onPressed: busy ? null : () => Navigator.pop(ctx),
-            child: Text(ctx.t('Cancel', 'Annuler')),
-          ),
-        ],
-      ),
+        ),
+        gap12,
+        if (failure != null) ...[Notice(c.failure(failure), bad: true), gap12],
+        ActionButton(
+          c.t('Delete permanently', 'Supprimer définitivement'),
+          key: const Key('erase.confirm'),
+          busy: busy,
+          icon: Icons.delete_forever_outlined,
+          color: InkTone.bad,
+          onPressed: pass.text.isEmpty ? null : erase,
+        ),
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(c),
+          child: Text(c.t('Cancel', 'Annuler')),
+        ),
+      ],
     ),
   );
-  pass.dispose();
 }

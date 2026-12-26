@@ -1,4 +1,5 @@
 """Server-only rules. Camera predictions enter here, never client scores."""
+
 from __future__ import annotations
 
 import secrets
@@ -11,13 +12,22 @@ THROWS = ("rock", "paper", "scissors")
 SIGNS = (*THROWS, "up", "point")
 BEATS = {"rock": "scissors", "paper": "rock", "scissors": "paper"}
 ROOMS = {
-    "desk": ("laptop", "keyboard", "mouse", "book", "cup", "chair", "bottle",
-             "cell phone", "clock"),
+    "desk": (
+        "laptop",
+        "keyboard",
+        "mouse",
+        "book",
+        "cup",
+        "chair",
+        "bottle",
+        "cell phone",
+        "clock",
+    ),
     "home": ("cup", "bowl", "bottle", "chair", "book", "tv", "remote", "couch", "clock"),
     "kitchen": ("apple", "bottle", "cup", "bowl", "banana", "spoon", "fork", "orange", "chair"),
 }
 OBJECTS = frozenset(item for room in ROOMS.values() for item in room)
-LINES = ((0,1,2),(3,4,5),(6,7,8),(0,3,6),(1,4,7),(2,5,8),(0,4,8),(2,4,6))
+LINES = ((0, 1, 2), (3, 4, 5), (6, 7, 8), (0, 3, 6), (1, 4, 7), (2, 5, 8), (0, 4, 8), (2, 4, 6))
 DAILY_BONUS = 75
 
 
@@ -32,8 +42,12 @@ def daily(day: date) -> str:
 
 
 def catalogue(day: date) -> State:
-    return {"games": [{"id": k, "limit": v} for k, v in GAMES.items()],
-            "daily": daily(day), "date": day.isoformat(), "bonus": DAILY_BONUS}
+    return {
+        "games": [{"id": k, "limit": v} for k, v in GAMES.items()],
+        "daily": daily(day),
+        "date": day.isoformat(),
+        "bonus": DAILY_BONUS,
+    }
 
 
 def deal_duel(state: State, rng: Any) -> None:
@@ -45,8 +59,16 @@ def begin(game: str, room: str = "desk", rng: Any = None) -> State:
     if game not in GAMES or (game == "bingo" and room not in ROOMS):
         raise Problem("invalid_game", 422)
     rng = rng or secrets.SystemRandom()
-    state = {"game": game, "attempts": 0, "limit": GAMES[game], "hits": 0,
-             "score": 0, "over": False, "cleared": False, "last": None}
+    state = {
+        "game": game,
+        "attempts": 0,
+        "limit": GAMES[game],
+        "hits": 0,
+        "score": 0,
+        "over": False,
+        "cleared": False,
+        "last": None,
+    }
     if game == "duel":
         state.update(turn=0, losses=0, draws=0, throws=[])
         deal_duel(state, rng)
@@ -96,7 +118,8 @@ def play(state: State, prediction: State, rng: Any = None) -> None:
                 result["outcome"] = "loss"
                 state["losses"] += 1
             state.setdefault("throws", []).append(
-                {"you": sign, "bot": opponent, "outcome": result["outcome"]})
+                {"you": sign, "bot": opponent, "outcome": result["outcome"]}
+            )
             if state["turn"] == 5:
                 state.update(over=True, cleared=state["hits"] >= 3)
                 if state["hits"] == 5:
@@ -117,7 +140,7 @@ def play(state: State, prediction: State, rng: Any = None) -> None:
                     state.update(over=True, cleared=True)
                 else:
                     state["level"] += 1
-                    state.update(position=0, sequence=rng.sample(SIGNS, state["level"]+1))
+                    state.update(position=0, sequence=rng.sample(SIGNS, state["level"] + 1))
         elif sign is not None:
             state["hearts"] -= 1
             result["outcome"] = "miss"
@@ -164,14 +187,28 @@ def award(player: State, state: State, today: date) -> State:
         yesterday = (today - timedelta(days=1)).isoformat()
         player["streak"] = player["streak"] + 1 if player["lastDay"] == yesterday else 1
         player["lastDay"] = stamp
-    conditions = {"debut": True, "duelist": player["wins"].get("duel", 0) > 0,
-                  "mastermind": player["wins"].get("echo", 0) > 0,
-                  "scout": player["wins"].get("bingo", 0) > 0,
-                  "triple": len(player["wins"]) == 3, "club": player["points"] >= 1000,
-                  "streak": player["streak"] >= 3, "daily": bonus > 0}
+    conditions = {
+        "debut": True,
+        "duelist": player["wins"].get("duel", 0) > 0,
+        "mastermind": player["wins"].get("echo", 0) > 0,
+        "scout": player["wins"].get("bingo", 0) > 0,
+        "triple": len(player["wins"]) == 3,
+        "club": player["points"] >= 1000,
+        "streak": player["streak"] >= 3,
+        "daily": bonus > 0,
+    }
     earned = [k for k, v in conditions.items() if v and k not in player["badges"]]
     player["badges"].extend(earned)
-    return {"game": game, "score": score, "base": state["score"], "bonus": bonus,
-            "hits": state["hits"], "attempts": state["attempts"], "cleared": won,
-            "newBest": record, "earned": earned, "early": not state["over"],
-            "room": state.get("room")}
+    return {
+        "game": game,
+        "score": score,
+        "base": state["score"],
+        "bonus": bonus,
+        "hits": state["hits"],
+        "attempts": state["attempts"],
+        "cleared": won,
+        "newBest": record,
+        "earned": earned,
+        "early": not state["over"],
+        "room": state.get("room"),
+    }

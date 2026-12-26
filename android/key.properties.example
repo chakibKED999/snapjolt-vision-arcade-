@@ -1,0 +1,6 @@
+# Copy to android/key.properties only for a Play build. Use a new, private upload key.
+# Absolute Windows paths use forward slashes. Do not commit the real file.
+storeFile=C:/Users/YOUR_USER/secure/snapjolt-upload.jks
+storePassword=REPLACE_WITH_STORE_PASSWORD
+keyAlias=upload
+keyPassword=REPLACE_WITH_KEY_PASSWORD

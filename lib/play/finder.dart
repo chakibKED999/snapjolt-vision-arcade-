@@ -254,7 +254,16 @@ class _NoCamera extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final status = lens.status;
-    if (status == CameraStatus.starting || status == CameraStatus.stopped) {
+    if (status == CameraStatus.stopped) {
+      return const Center(
+        child: Icon(
+          Icons.videocam_off_outlined,
+          size: 44,
+          color: Colors.white54,
+        ),
+      );
+    }
+    if (status == CameraStatus.starting) {
       return const Center(
         child: CircularProgressIndicator(color: InkTone.lime),
       );

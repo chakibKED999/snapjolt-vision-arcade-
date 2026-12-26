@@ -109,8 +109,9 @@ class CameraLens extends Lens {
       old.removeListener(_onCameraChanged);
       try {
         await old.dispose();
-      } on CameraException {
-        /* Already disconnected. */
+      } catch (_) {
+        // The OS can detach a camera during permission and lifecycle changes.
+        // Keep the serial queue usable for a fresh controller on resume.
       }
     }
   }

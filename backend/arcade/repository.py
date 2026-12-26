@@ -1,11 +1,16 @@
 """Transactional Firebase storage for an authenticated player's private arcade."""
+
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import secrets
+import threading
+import time
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from firebase_admin import firestore
+from google.api_core.exceptions import Aborted
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from . import games
@@ -17,10 +22,38 @@ def utcnow() -> datetime:
 
 
 def nickname() -> str:
-    prefix = secrets.choice(["Turbo", "Lucky", "Peach", "Electric", "Mint", "Swift",
-                             "Neon", "Velvet", "Solar", "Lemon", "Chilly", "Wild"])
-    animal = secrets.choice(["Axolotl", "Fox", "Kiwi", "Gecko", "Shark", "Otter",
-                             "Panda", "Finch", "Koala", "Lynx", "Toucan", "Ray"])
+    prefix = secrets.choice(
+        [
+            "Turbo",
+            "Lucky",
+            "Peach",
+            "Electric",
+            "Mint",
+            "Swift",
+            "Neon",
+            "Velvet",
+            "Solar",
+            "Lemon",
+            "Chilly",
+            "Wild",
+        ]
+    )
+    animal = secrets.choice(
+        [
+            "Axolotl",
+            "Fox",
+            "Kiwi",
+            "Gecko",
+            "Shark",
+            "Otter",
+            "Panda",
+            "Finch",
+            "Koala",
+            "Lynx",
+            "Toucan",
+            "Ray",
+        ]
+    )
     return f"{prefix} {animal} {secrets.randbelow(9000) + 1000}"
 
 
@@ -44,40 +77,88 @@ def current(doc: Any, player: State, run_id: str) -> State:
 
 
 def snapshot(run: State) -> State:
-    return {"id": run["id"], **games.view(run["state"]),
-            "pending": run.get("pending", {}).get("id"),
-            "lastId": run.get("lastId")}
+    return {
+        "id": run["id"],
+        **games.view(run["state"]),
+        "pending": run.get("pending", {}).get("id"),
+        "lastId": run.get("lastId"),
+    }
+
+
+# Bound memory even when many different accounts use the server. Locally
+# serialize short commits for the same player, while allowing other players
+# to run concurrently. Firestore transactions remain authoritative across
+# workers and instances. No model call runs under a write lock.
+_WRITE_LOCKS = tuple(threading.Lock() for _ in range(512))
 
 
 class Arcade:
     def __init__(self, db: Any, uid: str):
         self.db = db
+        self._lock = _WRITE_LOCKS[hash(uid) % len(_WRITE_LOCKS)]
         self.player = db.collection("players").document(uid)
         self.row = db.collection("standings").document(uid)
         self.runs = self.player.collection("runs")
         self.history = self.player.collection("history")
 
+    def _commit(self, operation: Callable[[Any], State]) -> State:
+        with self._lock:
+            for attempt in range(2):
+                try:
+                    return operation(self.db.transaction())
+                except (ValueError, Aborted) as exc:
+                    # The Firestore SDK wraps exhausted Aborted retries in ValueError.
+                    # Never treat programming errors or domain rejections as contention.
+                    if not isinstance(exc, Aborted) and not isinstance(exc.__cause__, Aborted):
+                        raise
+                    if attempt:
+                        raise Problem("busy", 503) from None
+                    time.sleep((60 + secrets.randbelow(160)) / 1000)
+        raise AssertionError("Unreachable")
+
     def register(self, first: str, last: str, email: str, avatar: str) -> State:
         @firestore.transactional
         def save(tx: Any) -> State:
             doc = self.player.get(transaction=tx)
-            player = player_data(doc) if doc.exists else {
-                "nickname": nickname(), "points": 0, "played": 0, "best": {}, "wins": {},
-                "clears": 0, "badges": [], "streak": 0, "lastDay": None, "lastDaily": None,
-                "activeId": None, "activeGame": None, "joined": utcnow()}
+            player = (
+                player_data(doc)
+                if doc.exists
+                else {
+                    "nickname": nickname(),
+                    "points": 0,
+                    "played": 0,
+                    "best": {},
+                    "wins": {},
+                    "clears": 0,
+                    "badges": [],
+                    "streak": 0,
+                    "lastDay": None,
+                    "lastDaily": None,
+                    "activeId": None,
+                    "activeGame": None,
+                    "joined": utcnow(),
+                }
+            )
             player.update(first=first, last=last, email=email, avatar=avatar)
             tx.set(self.player, player)
             tx.set(self.row, public_row(player))
             return player
-        return save(self.db.transaction())
+
+        return self._commit(save)
 
     def profile(self) -> State:
         player = player_data(self.player.get())
-        ahead = self.db.collection("standings").where(
-            filter=FieldFilter("points", ">", player["points"])).count().get()
+        ahead = (
+            self.db.collection("standings")
+            .where(filter=FieldFilter("points", ">", player["points"]))
+            .count()
+            .get()
+        )
         player["rank"] = int(ahead[0][0].value) + 1
-        if player["lastDay"] not in (utcnow().date().isoformat(),
-                                     (utcnow().date() - timedelta(days=1)).isoformat()):
+        if player["lastDay"] not in (
+            utcnow().date().isoformat(),
+            (utcnow().date() - timedelta(days=1)).isoformat(),
+        ):
             player["streak"] = 0
         return player
 
@@ -88,23 +169,33 @@ class Arcade:
             if player["activeId"]:
                 if player["activeGame"] != game:
                     raise Problem("another_game")
-                return snapshot(current(self.runs.document(player["activeId"]).get(
-                    transaction=tx), player, player["activeId"]))
+                return snapshot(
+                    current(
+                        self.runs.document(player["activeId"]).get(transaction=tx),
+                        player,
+                        player["activeId"],
+                    )
+                )
             ref = self.runs.document(run_id)
-            if self.history.document(run_id).get(transaction=tx).exists:
+            if (
+                self.history.document(run_id).get(transaction=tx).exists
+                or ref.get(transaction=tx).exists
+            ):
                 raise Problem("already_finished")
             run = {"id": run_id, "state": games.begin(game, room), "started": utcnow()}
             tx.create(ref, run)
             tx.update(self.player, {"activeId": run_id, "activeGame": game})
             return snapshot(run)
-        return save(self.db.transaction())
+
+        return self._commit(save)
 
     def get(self, run_id: str) -> State:
         player = player_data(self.player.get())
         return snapshot(current(self.runs.document(run_id).get(), player, run_id))
 
-    def classify(self, run_id: str, request_id: str, version: int, target: str | None,
-                 jpeg: str, model: Any) -> State:
+    def classify(
+        self, run_id: str, request_id: str, version: int, target: str | None, jpeg: str, model: Any
+    ) -> State:
         ref = self.runs.document(run_id)
 
         def existing(run: State) -> State | None:
@@ -134,7 +225,8 @@ class Arcade:
                 return prior
             tx.update(ref, {"pending": {"id": request_id, "prediction": verdict}})
             return verdict
-        return save(self.db.transaction())
+
+        return self._commit(save)
 
     def validate(self, run_id: str, request_id: str) -> State:
         ref = self.runs.document(run_id)
@@ -151,7 +243,8 @@ class Arcade:
             run["lastId"] = request_id
             tx.set(ref, run)
             return snapshot(run)
-        return save(self.db.transaction())
+
+        return self._commit(save)
 
     def finish(self, run_id: str) -> State:
         ref, history = self.runs.document(run_id), self.history.document(run_id)
@@ -182,7 +275,8 @@ class Arcade:
             tx.set(self.row, public_row(player))
             tx.delete(ref)
             return result
-        return save(self.db.transaction())
+
+        return self._commit(save)
 
     def erase_data(self) -> None:
         # Prevent new games while draining both subcollections, including when

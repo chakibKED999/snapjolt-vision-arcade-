@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/domain.dart';
 import '../core/session.dart';
+import '../play/score_card.dart';
 import 'design.dart';
 import 'words.dart';
 
@@ -234,7 +235,9 @@ class _HistoryTile extends StatelessWidget {
                     style: headline(21, color: InkTone.grape),
                   ),
                   Text(
-                    c.t('${r.attempts} shots', '${r.attempts} photos'),
+                    r.attempts == 1
+                        ? c.t('1 shot', '1 photo')
+                        : c.t('${r.attempts} shots', '${r.attempts} photos'),
                     style: body(11.5, color: InkTone.soft),
                   ),
                 ],
@@ -259,7 +262,9 @@ class _HistoryTile extends StatelessWidget {
                     color: r.cleared ? InkTone.good : InkTone.slate,
                   ),
                   Pill(
-                    c.t('${r.hits} hits', '${r.hits} réussites'),
+                    r.hits == 1
+                        ? c.t('1 hit', '1 réussite')
+                        : c.t('${r.hits} hits', '${r.hits} réussites'),
                     background: InkTone.bg,
                     color: InkTone.slate,
                   ),
@@ -270,6 +275,14 @@ class _HistoryTile extends StatelessWidget {
                       background: InkTone.bg,
                       color: InkTone.slate,
                     ),
+                  InkWell(
+                    onTap: () => previewScore(c, r),
+                    borderRadius: rounded(24),
+                    child: Pill(
+                      c.t('Share score', 'Partager'),
+                      icon: Icons.ios_share_rounded,
+                    ),
+                  ),
                 ],
               ),
             ),

@@ -483,6 +483,7 @@ class ArtBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: rounded(radius),
+    clipBehavior: radius == 0 ? Clip.hardEdge : Clip.antiAlias,
     child: DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -725,35 +726,41 @@ class Loading extends StatelessWidget {
   );
 }
 
-Future<T?> sheet<T>(BuildContext c, Widget child) => showModalBottomSheet<T>(
-  context: c,
-  isScrollControlled: true,
-  useSafeArea: true,
-  builder: (context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 10, 22, 22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: InkTone.stroke,
-                  borderRadius: rounded(10),
-                ),
-              ),
+Future<T?> sheet<T>(BuildContext c, Widget child, {bool dismissible = true}) =>
+    showModalBottomSheet<T>(
+      context: c,
+      isDismissible: dismissible,
+      enableDrag: dismissible,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 10, 22, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (dismissible)
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: InkTone.stroke,
+                        borderRadius: rounded(10),
+                      ),
+                    ),
+                  ),
+                gap20,
+                child,
+              ],
             ),
-            gap20,
-            child,
-          ],
+          ),
         ),
       ),
-    ),
-  ),
-);
+    );
